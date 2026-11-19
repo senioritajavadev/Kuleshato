@@ -1,8 +1,9 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$maven = Get-Command mvn -ErrorAction SilentlyContinue
+$wrapper = Join-Path $root 'mvnw.cmd'
+$maven = if (Test-Path $wrapper) { $wrapper } else { (Get-Command mvn -ErrorAction SilentlyContinue).Source }
 if ($maven) {
-    & $maven.Source -q test
+    & $maven -q test
     exit $LASTEXITCODE
 }
 

@@ -27,7 +27,7 @@ ollama serve
 .\build.ps1
 ```
 
-Если установлен Maven, скрипт собирает проект через `mvn package`; иначе использует `javac` из JDK.
+Скрипт собирает проект через Maven Wrapper (`mvnw.cmd package`; при первом запуске он скачает Maven 3.9.9 в `%USERPROFILE%\.m2` и проверит его SHA-256). Без wrapper использует установленный `mvn`, а без него — `javac` из JDK.
 Для установки команды `Kuleshato` в пользовательский `PATH` из каталога проекта выполните:
 
 ```powershell
