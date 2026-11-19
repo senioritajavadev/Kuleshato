@@ -52,6 +52,62 @@
           </archive>
         </configuration>
       </plugin>
+      <!-- Стиль (STYLE.md): только предупреждения, сборку не валит. Отчёт: target/checkstyle-result.xml -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-checkstyle-plugin</artifactId>
+        <version>3.6.0</version>
+        <dependencies>
+          <dependency>
+            <groupId>com.puppycrawl.tools</groupId>
+            <artifactId>checkstyle</artifactId>
+            <version>10.21.4</version>
+          </dependency>
+        </dependencies>
+        <configuration>
+          <configLocation>config/checkstyle/checkstyle.xml</configLocation>
+          <suppressionsLocation>config/checkstyle/suppressions.xml</suppressionsLocation>
+          <includeTestSourceDirectory>true</includeTestSourceDirectory>
+          <consoleOutput>false</consoleOutput>
+          <failOnViolation>false</failOnViolation>
+          <violationSeverity>error</violationSeverity>
+          <outputFile>${project.build.directory}/checkstyle-result.xml</outputFile>
+        </configuration>
+        <executions>
+          <execution>
+            <id>style-warnings</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- Механическое оформление. Не привязан к фазе: только mvnw spotless:check / spotless:apply. -->
+      <plugin>
+        <groupId>com.diffplug.spotless</groupId>
+        <artifactId>spotless-maven-plugin</artifactId>
+        <version>2.44.4</version>
+        <configuration>
+          <!-- Переводы строк выравнивает Git (core.autocrlf), это не вопрос стиля. -->
+          <lineEndings>PRESERVE</lineEndings>
+          <java>
+            <includes>
+              <include>src/**/*.java</include>
+            </includes>
+            <trimTrailingWhitespace/>
+            <endWithNewline/>
+            <indent>
+              <spaces>true</spaces>
+              <spacesPerTab>4</spacesPerTab>
+            </indent>
+            <removeUnusedImports/>
+            <importOrder>
+              <order>java|javax|,\#</order>
+            </importOrder>
+          </java>
+        </configuration>
+      </plugin>
     </plugins>
   </build>
 </project>

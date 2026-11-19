@@ -1,0 +1,62 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC
+    "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+    "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<!--
+  Правила из STYLE.md. Все — предупреждения: сборку не валят, но считаются метрикой.
+  Исключения задаются только в suppressions.xml (рядом), не аннотациями в коде.
+-->
+<module name="Checker">
+  <property name="charset" value="UTF-8"/>
+  <property name="severity" value="warning"/>
+  <property name="fileExtensions" value="java"/>
+
+  <!-- Форма -->
+  <module name="FileTabCharacter"/>
+  <module name="NewlineAtEndOfFile"/>
+  <module name="RegexpSingleline">
+    <property name="id" value="TrailingWhitespace"/>
+    <property name="format" value="\s+$"/>
+    <property name="message" value="Хвостовые пробелы."/>
+  </module>
+  <module name="LineLength">
+    <property name="max" value="120"/>
+  </module>
+
+  <module name="TreeWalker">
+    <!-- Импорты -->
+    <module name="AvoidStarImport"/>
+    <module name="UnusedImports"/>
+    <module name="RedundantImport"/>
+
+    <!-- Классы и методы -->
+    <module name="FinalClass"/>
+    <module name="HideUtilityClassConstructor"/>
+    <module name="MethodLength">
+      <property name="max" value="60"/>
+      <property name="countEmpty" value="false"/>
+    </module>
+    <module name="NeedBraces">
+      <property name="allowSingleLineStatement" value="true"/>
+    </module>
+
+    <!-- Именование -->
+    <module name="TypeName"/>
+    <module name="MethodName"/>
+    <module name="ConstantName"/>
+
+    <!-- Ошибки -->
+    <module name="IllegalCatch"/>
+    <module name="EmptyCatchBlock">
+      <property name="exceptionVariableName" value="ignored"/>
+    </module>
+
+    <!-- Вывод: только через TerminalUI (исключения — в suppressions.xml) -->
+    <module name="RegexpSinglelineJava">
+      <property name="id" value="DirectConsoleOutput"/>
+      <property name="format" value="\bSystem\.(out|err)\b"/>
+      <property name="ignoreComments" value="true"/>
+      <property name="message" value="Вывод пользователю — через TerminalUI, не System.out/err."/>
+    </module>
+  </module>
+</module>

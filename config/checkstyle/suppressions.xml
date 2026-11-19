@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!DOCTYPE suppressions PUBLIC
+    "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+    "https://checkstyle.org/dtds/suppressions_1_2.dtd">
+<!-- Исключения, разрешённые STYLE.md. Агенту этот файл менять нельзя: так нарушения не «чинятся». -->
+<suppressions>
+  <!-- Верхний уровень ловит любые ошибки и показывает их пользователю. -->
+  <suppress checks="IllegalCatch" files="[\\/]Main\.java$"/>
+  <!-- Консоль разрешена точке входа, терминальному UI и тестовым раннерам. -->
+  <suppress id="DirectConsoleOutput" files="[\\/](Main|TerminalUI)\.java$"/>
+  <suppress id="DirectConsoleOutput" files="[\\/]src[\\/]test[\\/]"/>
+</suppressions>
