@@ -51,8 +51,10 @@ function Invoke-Script([string]$name, [string]$script) {
     return Invoke-Logged $name $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $root $script))
 }
 
+# Хуки и fsmonitor выключены: их мог подложить код агента в общую папку .git.
+$noHooks = Join-Path ([IO.Path]::GetTempPath()) ('kuleshato-nohooks-' + [guid]::NewGuid())
 function Invoke-Git([string[]]$arguments) {
-    $result = & git -C $root @arguments
+    $result = & git -C $root -c "core.hooksPath=$noHooks" -c core.fsmonitor=false @arguments
     if ($LASTEXITCODE -ne 0) { throw "git $($arguments -join ' ') завершился с кодом $LASTEXITCODE" }
     return $result
 }
