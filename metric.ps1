@@ -113,8 +113,9 @@ if (-not (Test-Path $mvnw)) {
     $report = Join-Path $root 'target\checkstyle-result.xml'
     Remove-Item -Force -ErrorAction SilentlyContinue $report
     $checkstyleRun = Invoke-Logged 'checkstyle' $mvnw @('-q', 'checkstyle:check')
-    if (-not (Test-Path $report)) {
-        $styleError = "Checkstyle не создал отчёт (код $($checkstyleRun.Exit))"
+    # При ошибке разбора исходника Checkstyle падает и оставляет недописанный отчёт — его не читаем.
+    if ($checkstyleRun.Exit -ne 0 -or -not (Test-Path $report)) {
+        $styleError = "Checkstyle не выполнился (код $($checkstyleRun.Exit)), см. checkstyle.out.log"
     } else {
         Copy-Item $report (Join-Path $runDir 'checkstyle-result.xml')
         [xml]$xml = Get-Content -Raw -Encoding UTF8 $report
