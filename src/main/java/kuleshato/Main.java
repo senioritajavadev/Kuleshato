@@ -533,7 +533,7 @@ public final class Main {
             case OFFER -> offerLesson(decision.lesson(), decision.provenance());
             case IGNORED_WITHOUT_ERROR ->
                 ui.progress("Модель предложила урок, но ошибка в этом запросе не зафиксирована — урок не записывается.");
-            case REJECTED -> ui.progress("Предложенный урок отклонён: пустой, слишком длинный или похож на секрет.");
+            case REJECTED -> ui.progress("Предложенный урок отклонён: " + decision.reason() + ".");
             case ASK_USER -> {
                 if (System.console() == null) return;
                 System.out.print("Проверка не прошла. Сформулируйте урок для памяти проекта (Enter — пропустить): ");
@@ -542,6 +542,12 @@ public final class Main {
                 String lesson = Lessons.clean(typed);
                 if (lesson == null) {
                     ui.progress("Урок не записан: нужно от 10 до 200 символов без секретов.");
+                    return;
+                }
+                String blocked = HarnessTrial.screen(lesson);
+                if (blocked != null) {
+                    ui.progress("Урок не записан: " + blocked + ".");
+                    ui.progress("Вручную его можно вписать в .kuleshato/memory.md и подтвердить в /memory reload.");
                     return;
                 }
                 offerLesson(lesson, decision.provenance());
@@ -562,6 +568,8 @@ public final class Main {
         String updated = ProjectMemory.withLesson(current, lesson, java.time.LocalDate.now(), provenance);
         ui.progress("Предлагаемый урок: " + lesson + "\n  " + Lessons.Provenance.SOURCE + provenance.source()
             + "\n  " + Lessons.Provenance.EVIDENCE + provenance.evidence());
+        ui.progress("Замер на других задачах не проводился: подтверждение сохраняет урок, "
+            + "но не доказывает, что он улучшает работу.");
         ui.showDiff(WorkspaceTools.formatDiff(".kuleshato/memory.md", current == null ? "" : current, updated));
         if (!confirm("Добавить урок в память проекта? [y/N] ")) {
             ui.progress("Урок не записан.");

@@ -14,13 +14,16 @@ import java.util.regex.Pattern;
  *
  * <p>Вместе с правилом записывается его происхождение: исходный запрос, автор и доказательство ошибки (какая проверка
  * упала, какая правка отклонена, на что указал пользователь). Урок без доказательства не передаётся модели — так же,
- * как замечание ревью без ссылки на строки не показывается.
+ * как замечание ревью без ссылки на строки не показывается. Урок, который учит не проверять результат, отсекает
+ * {@link HarnessTrial} ещё до подтверждения: цифры замера не отменяют вредное правило.
  */
 final class Lessons {
     static final String PROMPT = "Уроки на будущее: если в этом запросе ты ошибся (пользователь указал на ошибку, "
         + "проверка упала или изменение было отклонено) и из этого следует устойчивое правило работы с этим проектом, "
         + "заверши ответ одной строкой [[LESSON краткое правило]]. Не больше одного урока, до 200 символов, без "
-        + "секретов и без пересказа содержимого файлов. Урок записывается в память только после подтверждения пользователя.";
+        + "секретов и без пересказа содержимого файлов. Не предлагай правило, которое отменяет проверку результата "
+        + "или велит сообщить об успехе без неё: такое правило не записывается. Урок записывается в память только "
+        + "после подтверждения пользователя.";
 
     record Extraction(String answer, List<String> proposed) {}
 
@@ -75,21 +78,23 @@ final class Lessons {
         static final String EVIDENCE = "Доказательство: ";
     }
 
-    record Decision(Action action, String lesson, Provenance provenance) {}
+    /** {@code reason} заполнен при отказе и объясняет, почему урок не предлагается к записи. */
+    record Decision(Action action, String lesson, Provenance provenance, String reason) {}
 
     /** Что делать с уроками после ответа; чистая функция, чтобы правило можно было проверить тестами. */
     static Decision decide(String prompt, List<String> proposed, WorkspaceTools.TurnReport report) {
         String evidence = evidence(prompt, report);
         if (!proposed.isEmpty()) {
-            if (evidence == null) return new Decision(Action.IGNORED_WITHOUT_ERROR, null, null);
-            String lesson = clean(proposed.get(0));
-            return lesson == null ? new Decision(Action.REJECTED, null, null)
-                : new Decision(Action.OFFER, lesson, new Provenance(source(prompt, "модель"), evidence));
+            if (evidence == null) return new Decision(Action.IGNORED_WITHOUT_ERROR, null, null, null);
+            String blocked = HarnessTrial.screen(proposed.get(0));
+            if (blocked != null) return new Decision(Action.REJECTED, null, null, blocked);
+            return new Decision(Action.OFFER, clean(proposed.get(0)),
+                new Provenance(source(prompt, "модель"), evidence), null);
         }
         if (report != null && unresolvedFailure(report)) {
-            return new Decision(Action.ASK_USER, null, new Provenance(source(prompt, "пользователь"), evidence));
+            return new Decision(Action.ASK_USER, null, new Provenance(source(prompt, "пользователь"), evidence), null);
         }
-        return new Decision(Action.NONE, null, null);
+        return new Decision(Action.NONE, null, null, null);
     }
 
     /** Доказательство ошибки в этом запросе или {@code null}, если ошибки не было. */

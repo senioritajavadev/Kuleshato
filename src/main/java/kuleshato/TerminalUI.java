@@ -6,7 +6,7 @@ import java.util.Map;
 final class TerminalUI {
     private static final String RESET = "\u001b[0m";
     private static final String[] CAT = {
-        "⠀⠀ ⠀ ⠀⡼⠉⠑⠢⣠⣀⣀⣀",
+        "⠀⠀ ⠀ ⠀⡼⠶⠑⠢⣠⣀⣀⣀",
         "⠀⠀⠀⠀⣸⠁⢳⡀⣠⠈⠁⠀⠈⠉⠉⠉⠙⠒⠲⠴⣶⠶⠖⠒⢻",
         "⠀⠀⠀⠀⡏⠀⣸⠟⠁⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣠⣸⣶⠲⠂⡸",
         "⠀⠀⠀⠀⢧⡰⠃⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠘⣶⠃⠀⡰⠃",
