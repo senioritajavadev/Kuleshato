@@ -241,6 +241,9 @@ final class WorkspaceTools {
         if (!Files.isDirectory(directory) && !Files.isRegularFile(directory)) {
             throw new IOException("Путь поиска не является ни каталогом, ни файлом.");
         }
+        // `*.java;pom.xml` — шаблоны имён. Поиск этой строки как текста даёт «совпадений нет», и модель
+        // решает, что в Java-проекте нет исходников.
+        if (query.indexOf('*') >= 0 || query.indexOf(';') >= 0) return searchFilePatterns(query, directory);
         List<String> matches = new ArrayList<>();
         int[] scanned = {0};
         String needle = query.toLowerCase(Locale.ROOT);
@@ -278,6 +281,81 @@ final class WorkspaceTools {
         if (matches.isEmpty()) matches.add("(no matches found)");
         if (scanned[0] >= 5000) matches.add("Search stopped at the 5000-file limit");
         return String.join("\n", matches);
+    }
+
+    private String searchFilePatterns(String query, Path directory) throws IOException {
+        List<String> tokens = patternTokens(query);
+        List<List<String>> hits = new ArrayList<>();
+        int[] extra = new int[tokens.size()];
+        for (int i = 0; i < tokens.size(); i++) hits.add(new ArrayList<>());
+        int scanned = collectPatternHits(directory, tokens, hits, extra);
+        return formatPatternHits(tokens, hits, extra, scanned);
+    }
+
+    private static List<String> patternTokens(String query) throws IOException {
+        List<String> tokens = new ArrayList<>();
+        for (String part : query.split("[;,]")) {
+            String token = part.trim();
+            if (!token.isEmpty() && tokens.size() < 8) tokens.add(token);
+        }
+        if (tokens.isEmpty()) throw new IOException("Строка поиска не должна быть пустой.");
+        return tokens;
+    }
+
+    private int collectPatternHits(Path directory, List<String> tokens, List<List<String>> hits, int[] extra) throws IOException {
+        int[] scanned = {0};
+        Files.walkFileTree(directory, java.util.Set.of(), Integer.MAX_VALUE, new java.nio.file.SimpleFileVisitor<>() {
+            @Override
+            public java.nio.file.FileVisitResult preVisitDirectory(Path path, java.nio.file.attribute.BasicFileAttributes attrs) {
+                if (!path.equals(directory) && SKIP.contains(path.getFileName().toString())) {
+                    return java.nio.file.FileVisitResult.SKIP_SUBTREE;
+                }
+                return java.nio.file.FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public java.nio.file.FileVisitResult visitFile(Path path, java.nio.file.attribute.BasicFileAttributes attrs) {
+                if (!attrs.isRegularFile() || ++scanned[0] > 5000) return java.nio.file.FileVisitResult.TERMINATE;
+                String name = path.getFileName().toString();
+                String shown = root.relativize(path).toString().replace('\\', '/');
+                for (int i = 0; i < tokens.size(); i++) {
+                    if (!fileNameMatches(tokens.get(i), name)) continue;
+                    if (hits.get(i).size() < 12) {
+                        hits.get(i).add(shown + ": (имя файла совпадает с шаблоном " + tokens.get(i) + ")");
+                    } else {
+                        extra[i]++;
+                    }
+                }
+                return scanned[0] >= 5000 ? java.nio.file.FileVisitResult.TERMINATE : java.nio.file.FileVisitResult.CONTINUE;
+            }
+        });
+        return scanned[0];
+    }
+
+    private static String formatPatternHits(List<String> tokens, List<List<String>> hits, int[] extra, int scanned) {
+        StringBuilder result = new StringBuilder();
+        for (int i = 0; i < tokens.size(); i++) {
+            if (hits.get(i).isEmpty()) {
+                result.append(tokens.get(i)).append(": совпадений нет\n");
+                continue;
+            }
+            for (String line : hits.get(i)) result.append(line).append('\n');
+            if (extra[i] > 0) result.append(tokens.get(i)).append(": ещё ").append(extra[i]).append(" совпадений не показано\n");
+        }
+        if (scanned >= 5000) result.append("Search stopped at the 5000-file limit\n");
+        result.append("Шаблоны вроде *.java ищут файлы по имени, а не текст внутри файлов. "
+            + "Нет совпадений по одному шаблону — не значит, что в проекте нет исходников.");
+        return result.toString().strip();
+    }
+
+    private static boolean fileNameMatches(String token, String fileName) {
+        String needle = token.toLowerCase(Locale.ROOT);
+        String name = fileName.toLowerCase(Locale.ROOT);
+        if (needle.startsWith("*.")) return name.endsWith(needle.substring(1));
+        if (needle.indexOf('*') >= 0) {
+            return name.matches("(?i)" + java.util.regex.Pattern.quote(token).replace("\\*", ".*"));
+        }
+        return name.contains(needle);
     }
 
     private String writeFile(String relative, String content) throws IOException {

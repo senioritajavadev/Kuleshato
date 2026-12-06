@@ -974,7 +974,7 @@ public final class ProjectBenchmark {
     }
 
     private static String evidenceId(ProjectInspection.Inspection inspection, String path, String contains) {
-        int id = 1;
+        int id = ProjectInspection.EVIDENCE_ID_START;
         for (ProjectInspection.EvidenceFile file : inspection.evidenceFiles()) {
             for (int lineNumber : file.lineNumbers()) {
                 String line = file.line(lineNumber);

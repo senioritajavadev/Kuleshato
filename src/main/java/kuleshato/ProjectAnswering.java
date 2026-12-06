@@ -5,7 +5,7 @@ package kuleshato;
  * чтобы бенчмарк измерял тот же путь, что видит пользователь.
  */
 final class ProjectAnswering {
-    enum Route { OVERVIEW, PURPOSE, IMPROVEMENT, SELF_DESCRIPTION, MODEL }
+    enum Route { OVERVIEW, PURPOSE, IMPROVEMENT, SELF_DESCRIPTION, LANGUAGE, LAUNCH, PATTERNS, MODEL }
 
     /** Источник структурированного JSON-ответа модели; {@code correction} пуст при первой попытке. */
     @FunctionalInterface
@@ -36,6 +36,15 @@ final class ProjectAnswering {
     static Answer answer(
         String prompt, ProjectInspection.Inspection inspection, String model, String ollamaUrl, Model client, java.nio.file.Path root
     ) throws Exception {
+        if (ProjectInspection.isLanguageQuestion(prompt)) {
+            return new Answer(Route.LANGUAGE, ProjectInspection.renderProjectLanguage(inspection), 0, false);
+        }
+        if (ProjectInspection.isLaunchQuestion(prompt)) {
+            return new Answer(Route.LAUNCH, ProjectInspection.renderLaunchClass(root), 0, false);
+        }
+        if (ProjectInspection.isPatternQuestion(prompt)) {
+            return new Answer(Route.PATTERNS, ProjectInspection.renderPatterns(root), 0, false);
+        }
         if (ProjectInspection.isProjectOverviewQuestion(prompt)) {
             String overview = root == null ? ProjectInspection.renderProjectOverview(inspection)
                 : ProjectInspection.renderProjectOverview(inspection, root);

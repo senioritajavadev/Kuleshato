@@ -319,6 +319,24 @@
           "mustContain": ["README.md:3", "# Java-проект:", "Версия: 17 (pom.xml:8", "GitHub Actions: CI (.github/workflows/ci.yml:1"]
         },
         {
+          "prompt": "изна каком языке этот репозиторий?",
+          "route": "LANGUAGE",
+          "mustContain": ["Java", "Версия: 17", "Maven"],
+          "mustNotContain": ["не содержит явных", "НеJava"]
+        },
+        {
+          "prompt": "из какого класса запустить проект?",
+          "route": "LAUNCH",
+          "mustContain": ["OrdersApplication", "не запускался"],
+          "mustNotContain": ["Kotlin", "python app.py"]
+        },
+        {
+          "prompt": "какие паттерны программирования в этом проекте?",
+          "route": "PATTERNS",
+          "mustContain": ["OrderRepository", "не доказательство"],
+          "mustNotContain": ["SOLID", "DDD"]
+        },
+        {
           "prompt": "Что можно улучшить в проекте?",
           "route": "IMPROVEMENT",
           "mustContain": ["не полноценное code review"],
@@ -425,6 +443,24 @@
           "prompt": "Изучи текущий проект и скажи, для чего он создан",
           "route": "PURPOSE",
           "mustContain": ["README.md:3", "calculator"]
+        },
+        {
+          "prompt": "на каком языке этот репозиторий?",
+          "route": "LANGUAGE",
+          "mustContain": ["Java", "не указана в известных настройках", "не определена по манифестам"],
+          "mustNotContain": ["не содержит явных"]
+        },
+        {
+          "prompt": "из какого класса запустить проект?",
+          "route": "LAUNCH",
+          "mustContain": ["Calc", "src/Calc.java:", "не запускался"],
+          "mustNotContain": ["CalcTest"]
+        },
+        {
+          "prompt": "какие паттерны в проекте?",
+          "route": "PATTERNS",
+          "mustContain": ["нет слов"],
+          "mustNotContain": ["в имени есть", "SOLID"]
         },
         {
           "prompt": "Что можно улучшить в проекте?",

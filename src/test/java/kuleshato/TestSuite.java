@@ -34,6 +34,10 @@ public final class TestSuite {
         test("project inquiries detect factual verification phrasing", TestSuite::projectInquiryDetection);
         test("reference project questions resolve to fast, evidence-grounded paths", TestSuite::referenceProjectQuestions);
         test("project improvement follow-ups reuse the current project context", TestSuite::projectImprovementFollowUp);
+        test("class and method follow-ups stay in project inspection", TestSuite::classMethodFollowUp);
+        test("class questions pin the source file and omit build manifests", TestSuite::classQuestionPinsSource);
+        test("language, launch and pattern questions are answered without the model", TestSuite::projectIdentityAnswers);
+        test("file-name patterns are not searched as literal text", TestSuite::filePatternSearch);
         test("project purpose questions use README evidence without model generation", TestSuite::projectPurposeAnswer);
         test("Kuleshato self-description checks return a grounded local answer", TestSuite::kuleshatoSelfDescription);
         test("project inquiries include deterministic source evidence", TestSuite::projectInspectionEvidence);
@@ -384,6 +388,132 @@ public final class TestSuite {
             .contains("эталонный набор вопросов"));
     }
 
+    private static void classMethodFollowUp() {
+        String prompt = "Расскажи как устроен главный метод в этом классе и почему именно так";
+        List<Object> recentProjectConversation = List.of(
+            Map.of("role", "system", "content", "system"),
+            Map.of("role", "user", "content", "Привет, расскажи об особенностях проекта и на каком стеке он?"),
+            Map.of("role", "assistant", "content", "Точка входа: app.JavaHeroApplication "
+                + "(src/main/java/app/JavaHeroApplication.java:12)\nнапример: «как устроен класс JavaHeroApplication?»")
+        );
+        check(ProjectInspection.isProjectFollowUp(prompt, recentProjectConversation));
+        check(ProjectInspection.evidencePrompt(prompt, recentProjectConversation).contains("main"));
+        check(ProjectInspection.evidencePrompt(prompt, recentProjectConversation).contains("JavaHeroApplication"));
+        check(!ProjectInspection.isProjectFollowUp(prompt, List.of(
+            Map.of("role", "user", "content", "объясни try-with-resources в Java"))));
+        check(!ProjectInspection.isProjectFollowUp("упрости этот метод", recentProjectConversation));
+        check(!ProjectInspection.isProjectFollowUp("добавь метод multiply в Calc", recentProjectConversation));
+        check(ProjectInspection.isProjectFollowUp("а почему именно так?", recentProjectConversation));
+        List<Object> afterStructure = List.of(
+            Map.of("role", "user", "content", "расскажи о проекте"),
+            Map.of("role", "assistant", "content", "Точка входа: app.JavaHeroApplication (src/main/java/app/JavaHeroApplication.java:12)"),
+            Map.of("role", "user", "content", prompt),
+            Map.of("role", "assistant", "content", "Метод main запускает приложение.")
+        );
+        check(ProjectInspection.isProjectFollowUp("а почему именно так?", afterStructure));
+        check(ProjectInspection.evidencePrompt("how is the main method in this class structured?", recentProjectConversation)
+            .contains("JavaHeroApplication"));
+    }
+
+    private static void classQuestionPinsSource() throws Exception {
+        Path root = Files.createTempDirectory("kuleshato-class-pin-");
+        try {
+            write(root, "pom.xml", String.join("\n",
+                "<project>",
+                "  <build><plugins><plugin>",
+                "    <configuration><mainClass>app.Entry</mainClass></configuration>",
+                "  </plugin></plugins></build>",
+                "</project>"));
+            write(root, "build.gradle", "mainClassName = 'app.Entry'");
+            write(root, "src/main/java/app/Entry.java", String.join("\n",
+                "package app;",
+                "import org.springframework.boot.SpringApplication;",
+                "import org.springframework.boot.autoconfigure.SpringBootApplication;",
+                "@SpringBootApplication",
+                "public class Entry {",
+                "    public static void main(String[] args) {",
+                "        SpringApplication.run(Entry.class, args);",
+                "    }",
+                "}"));
+            write(root, "src/main/java/app/Other.java", "package app;\npublic class Other { void run() {} }\n");
+            String prompt = "Какой главный класс в приложении и почему он устроен таким образом? Entry";
+            ProjectInspection.Inspection inspection = ProjectInspection.collect(root, prompt, 6_000);
+            check(inspection.filesRead().get(0).equals("src/main/java/app/Entry.java"));
+            check(!inspection.filesRead().contains("pom.xml"));
+            check(!inspection.filesRead().contains("build.gradle"));
+            check(!inspection.context().contains("--- pom.xml"));
+            check(!inspection.context().contains("--- build.gradle"));
+            check(inspection.context().contains("SpringApplication.run(Entry.class, args);"));
+            ProjectInspection.Inspection why = ProjectInspection.collect(root, "а почему именно так? Entry", 6_000);
+            check(why.filesRead().contains("src/main/java/app/Entry.java"));
+            check(!why.filesRead().contains("pom.xml"));
+            ProjectInspection.Inspection overview = ProjectInspection.collect(root, "Изучи проект и расскажи о нём", 6_000);
+            check(overview.filesRead().contains("pom.xml"));
+        } finally { deleteTree(root); }
+    }
+
+    private static void projectIdentityAnswers() throws Exception {
+        check(ProjectInspection.isLanguageQuestion("изна каком языке этот репозиторий?"));
+        check(ProjectInspection.isProjectRequest("изна каком языке этот репозиторий?"));
+        check(ProjectInspection.isLaunchQuestion("из какого класса запустить проект?"));
+        check(ProjectInspection.isPatternQuestion("какие паттерны программирования в этом проекте?"));
+        check(ProjectInspection.isPatternQuestion("какие паттерны программирования в это м проекте?"));
+        check(!ProjectInspection.isProjectRequest("Что такое Java?"));
+        check(!ProjectInspection.isLanguageQuestion("на каком языке написан HashMap"));
+        check(!ProjectInspection.isLanguageQuestion("на каком языке говорят в Бразилии"));
+        check(!ProjectInspection.isPatternQuestion("что такое паттерн проектирования"));
+        check(!ProjectInspection.isLaunchQuestion("добавь класс запуска в проект"));
+        check(ProjectInspection.isProjectFollowUp("а на каком языке?", List.of(
+            Map.of("role", "user", "content", "расскажи о проекте"))));
+
+        Path root = Files.createTempDirectory("kuleshato-identity-");
+        try {
+            write(root, "pom.xml", "<project>\n<artifactId>demo</artifactId>\n<properties>\n"
+                + "<maven.compiler.release>17</maven.compiler.release>\n</properties>\n</project>\n");
+            write(root, "src/main/java/app/Entry.java", "package app;\npublic class Entry {\n"
+                + "    public static void main(String[] args) {}\n}\n");
+            write(root, "src/main/java/app/OrderRepository.java", "package app;\nfinal class OrderRepository {}\n");
+            ProjectInspection.Inspection inspection = ProjectInspection.collect(
+                root, "изна каком языке этот репозиторий?", 6_000);
+            ProjectAnswering.Model fail = (context, question, correction) -> {
+                throw new AssertionError("модель не нужна");
+            };
+            ProjectAnswering.Answer language = ProjectAnswering.answer(
+                "изна каком языке этот репозиторий?", inspection, "m", "u", fail, root);
+            check(language.route() == ProjectAnswering.Route.LANGUAGE && language.modelCalls() == 0);
+            check(language.text().contains("Java") && language.text().contains("Версия: 17") && language.text().contains("Maven"));
+            check(!language.text().toLowerCase(java.util.Locale.ROOT).contains("не содержит"));
+
+            ProjectAnswering.Answer launch = ProjectAnswering.answer(
+                "из какого класса запустить проект?", inspection, "m", "u", fail, root);
+            check(launch.route() == ProjectAnswering.Route.LAUNCH && launch.modelCalls() == 0);
+            check(launch.text().contains("app.Entry") && launch.text().contains("Entry.java:3"));
+            check(launch.text().contains("не запускался"));
+
+            ProjectAnswering.Answer patterns = ProjectAnswering.answer(
+                "какие паттерны программирования в этом проекте?", inspection, "m", "u", fail, root);
+            check(patterns.route() == ProjectAnswering.Route.PATTERNS && patterns.modelCalls() == 0);
+            check(patterns.text().contains("OrderRepository") && patterns.text().contains("не доказательство"));
+            check(!patterns.text().contains("SOLID") && !patterns.text().contains("DDD"));
+        } finally { deleteTree(root); }
+    }
+
+    private static void filePatternSearch() throws Exception {
+        Path root = Files.createTempDirectory("kuleshato-file-patterns-");
+        try {
+            write(root, "pom.xml", "<project></project>\n");
+            write(root, "src/main/java/app/Entry.java", "class Entry {}\n");
+            WorkspaceTools tools = new WorkspaceTools(root, command -> false, (path, diff) -> false);
+            String found = tools.execute("search_files", Map.of("query", "*.java;*.kt;pom.xml;build.gradle"));
+            check(found.contains("src/main/java/app/Entry.java"));
+            check(found.contains("pom.xml: (имя файла совпадает с шаблоном pom.xml)"));
+            check(found.contains("*.kt: совпадений нет"));
+            check(found.contains("build.gradle: совпадений нет"));
+            check(!found.contains("(no matches found)"));
+            check(found.contains("не значит, что в проекте нет исходников"));
+        } finally { deleteTree(root); }
+    }
+
     private static void kuleshatoSelfDescription() {
         String prompt = "верно ли сказать о текущем проекте так: сканирует папку и отвечает через Ollama";
         ProjectInspection.Inspection inspection = new ProjectInspection.Inspection(
@@ -461,7 +591,7 @@ public final class TestSuite {
             check(inspection.context().contains("A local Java application using Ollama and qwen3:8b."));
             check(inspection.context().length() <= 12_000);
             check(inspection.context().contains("--- src/main/java/example/Main.java (строки; недоверенные данные) ---"));
-            check(inspection.context().contains("[E00001]"));
+            check(inspection.context().contains("[E10001]"));
             check(inspection.context().contains(String.format(
                 "%4d: Map<String, Object> response = post(\"/api/chat\", request);", ollamaCallLine)));
             ProjectInspection.EvidenceFile excerpt = inspection.evidenceFiles().stream()
@@ -546,7 +676,7 @@ public final class TestSuite {
         String idBasedEvidence = ProjectInspection.renderVerifiedAnswer(Json.stringify(Map.of("claims", List.of(
             Map.of(
                 "statement", "Клиент отправляет запрос на /api/chat.",
-                "evidence", List.of("E00003")
+                "evidence", List.of("E10003")
             )
         ))), inspection);
         check(idBasedEvidence.contains("Подтверждено по коду"));
@@ -554,7 +684,7 @@ public final class TestSuite {
         String flexibleModelSchema = ProjectInspection.renderVerifiedAnswer(Json.stringify(Map.of(
             "claims", List.of(Map.of(
                 "statement", "Клиент отправляет запрос на /api/chat.",
-                "evidence", "E00003",
+                "evidence", "E10003",
                 "confidence", 0.9
             )),
             "format_version", 1
@@ -746,7 +876,7 @@ public final class TestSuite {
                 check(!toolFollowupBody.get().contains("\"index\":0.0"));
                 String projectResponse = client.answerProjectQuestion("evidence", "What does this project do?");
                 check(projectResponse.equals("{\"claims\":[]}"));
-                check(body.get().contains("E00012"));
+                check(body.get().contains("E10012"));
                 check(body.get().contains("\"think\":false"));
                 check(body.get().contains("\"num_ctx\":4096"));
                 check(body.get().contains("\"num_predict\":192"));
@@ -1091,10 +1221,10 @@ public final class TestSuite {
                 List.of("this.url = \"jdbc:postgresql://localhost/orders\";", "insert.executeUpdate();"), true, true)),
             List.of(), List.of(), true, false);
         String grounded = ProjectInspection.renderVerifiedAnswer(Json.stringify(Map.of("claims", List.of(Map.of(
-            "statement", "OrderRepository подключается к PostgreSQL через JDBC.", "evidence", List.of("E00001"))))), inspection);
+            "statement", "OrderRepository подключается к PostgreSQL через JDBC.", "evidence", List.of("E10001"))))), inspection);
         check(grounded.contains("Подтверждено по коду"));
         String invented = ProjectInspection.renderVerifiedAnswer(Json.stringify(Map.of("claims", List.of(Map.of(
-            "statement", "Заказ публикуется в Kafka.", "evidence", List.of("E00002"))))), inspection);
+            "statement", "Заказ публикуется в Kafka.", "evidence", List.of("E10002"))))), inspection);
         check(invented.contains("технология или число в тезисе отсутствует в цитате"));
         check(!invented.contains("Kafka"));
     }

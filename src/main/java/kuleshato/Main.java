@@ -326,7 +326,8 @@ public final class Main {
         boolean[] toolCompleted = {false};
         ProjectInspection.Inspection inspection = null;
         if (ProjectInspection.isProjectQuestion(root, prompt, messages)) {
-            inspection = ProjectInspection.collect(root, prompt, Math.min(6_000, settings.contextWindow()));
+            inspection = ProjectInspection.collect(
+                root, ProjectInspection.evidencePrompt(prompt, messages), Math.min(6_000, settings.contextWindow()));
             ui.projectEvidence(inspection);
         }
         messages.add(Map.of("role", "user", "content", prompt));
