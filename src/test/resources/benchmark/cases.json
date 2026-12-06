@@ -337,6 +337,12 @@
           "mustNotContain": ["SOLID", "DDD"]
         },
         {
+          "prompt": "как устроен главный метод в этом классе",
+          "route": "ENTRY",
+          "mustContain": ["ORDERS_DB_URL", "OrdersApplication.java:", "не пересказывала"],
+          "mustNotContain": ["model ="]
+        },
+        {
           "prompt": "Что можно улучшить в проекте?",
           "route": "IMPROVEMENT",
           "mustContain": ["не полноценное code review"],
@@ -461,6 +467,12 @@
           "route": "PATTERNS",
           "mustContain": ["нет слов"],
           "mustNotContain": ["в имени есть", "SOLID"]
+        },
+        {
+          "prompt": "как устроен главный метод в этом классе",
+          "route": "ENTRY",
+          "mustContain": ["Integer.parseInt", "src/Calc.java:", "не пересказывала"],
+          "mustNotContain": ["model ="]
         },
         {
           "prompt": "Что можно улучшить в проекте?",

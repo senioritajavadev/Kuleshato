@@ -465,6 +465,10 @@ public final class TestSuite {
         check(!ProjectInspection.isLaunchQuestion("добавь класс запуска в проект"));
         check(ProjectInspection.isProjectFollowUp("а на каком языке?", List.of(
             Map.of("role", "user", "content", "расскажи о проекте"))));
+        check(!ProjectInspection.isLanguageQuestion("расскажи о репозитории, и какой стек"));
+        check(ProjectInspection.isProjectOverviewQuestion("расскажи о репозитории, и какой стек"));
+        check(ProjectInspection.isEntryPointQuestion("как устроен главный метод в этом классе"));
+        check(!ProjectInspection.isEntryPointQuestion("объясни, как работает HashMap в Java"));
 
         Path root = Files.createTempDirectory("kuleshato-identity-");
         try {
@@ -495,6 +499,32 @@ public final class TestSuite {
             check(patterns.route() == ProjectAnswering.Route.PATTERNS && patterns.modelCalls() == 0);
             check(patterns.text().contains("OrderRepository") && patterns.text().contains("не доказательство"));
             check(!patterns.text().contains("SOLID") && !patterns.text().contains("DDD"));
+
+            ProjectAnswering.Answer entry = ProjectAnswering.answer(
+                "как устроен главный метод в этом классе", inspection, "m", "u", fail, root);
+            check(entry.route() == ProjectAnswering.Route.ENTRY && entry.modelCalls() == 0);
+            check(entry.text().contains("Entry.java:3"));
+            check(entry.text().contains("public static void main(String[] args) {}"));
+            check(entry.text().contains("не пересказывала"));
+            check(!entry.text().contains("model ="));
+
+            write(root, "README.md", "# Demo\n\nDemo is a sample.\n");
+            ProjectInspection.Inspection told = ProjectInspection.collect(root, "расскажи о репозитории, и какой стек", 6_000);
+            ProjectAnswering.Answer overview = ProjectAnswering.answer(
+                "расскажи о репозитории, и какой стек", told, "m", "u", fail, root);
+            check(overview.route() == ProjectAnswering.Route.OVERVIEW && overview.modelCalls() == 0);
+            check(overview.text().contains("Demo is a sample"));
+            check(overview.text().contains("Точка входа"));
+
+            write(root, "README.md", "# Demo\n\nIntro sentence for the project.\n\nLate misleading sentence about test.cmd.\n");
+            ProjectInspection.Inspection lateOnly = new ProjectInspection.Inspection(
+                "", List.of(new ProjectInspection.EvidenceFile(
+                    "README.md", List.of("Late misleading sentence about test.cmd."), true, false)),
+                List.of(), List.of(), true, false);
+            String fromStart = ProjectInspection.renderProjectOverview(lateOnly, root);
+            check(fromStart.contains("Intro sentence for the project"));
+            check(fromStart.contains("README.md:3"));
+            check(!fromStart.contains("Late misleading"));
         } finally { deleteTree(root); }
     }
 

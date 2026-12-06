@@ -167,7 +167,19 @@ final class ProjectInspection {
             "how is", "describe", "analyze", "о чем", "про что", "опиши"
         ).stream().anyMatch(text::contains);
         return isProjectImprovementQuestion(prompt) || isLanguageQuestion(prompt) || isLaunchQuestion(prompt)
-            || isPatternQuestion(prompt) || project && investigation;
+            || isPatternQuestion(prompt) || isEntryPointQuestion(prompt) || project && investigation;
+    }
+
+    /**
+     * Вопрос про главный метод открытого проекта. Ответ — текст метода из файла, без модели:
+     * модель на таком вопросе долго думает и сокращает код от себя.
+     */
+    static boolean isEntryPointQuestion(String prompt) {
+        if (ChangeNudge.isChangeRequest(prompt) || !isClassOrMethodQuestion(prompt)) return false;
+        String text = normalized(prompt);
+        return aboutThisProject(text) || text.contains("этом классе") || text.contains("этом методе")
+            || text.contains("этот класс") || text.contains("этот метод")
+            || MAIN_METHOD_QUESTION.matcher(prompt).find();
     }
 
     /**
@@ -175,6 +187,8 @@ final class ProjectInspection {
      * Чужое имя класса («на каком языке написан HashMap») сюда не входит.
      */
     static boolean isLanguageQuestion(String prompt) {
+        // «Расскажи о репозитории, и какой стек» — полный обзор, а не короткая справка о языке.
+        if (isProjectOverviewQuestion(prompt) || isProjectPurposeQuestion(prompt)) return false;
         String text = normalized(prompt);
         if (!languageTopic(text)) return false;
         if (CLASS_NAME.matcher(prompt).find() && !aboutThisProject(text)) return false;
@@ -408,7 +422,10 @@ final class ProjectInspection {
      * работает и без README: тогда описание составляется только по коду.
      */
     static String renderProjectOverview(Inspection inspection, Path root) throws IOException {
-        String base = renderProjectOverview(inspection);
+        // Вступление берётся из начала README, а не из усечённого фрагмента доказательств:
+        // иначе обзор цитирует случайную позднюю строку.
+        DocumentationDescription intro = readmeIntroduction(root);
+        String base = intro == null ? renderProjectOverview(inspection) : overviewFromIntroduction(inspection, intro);
         String features = ProjectOverview.readmeFeatures(root);
         String code = ProjectOverview.codeMap(root, 4_000);
         if (base == null && code.isEmpty()) return null;
@@ -433,8 +450,17 @@ final class ProjectInspection {
         return matcher.find() ? matcher.group(1) : "Main";
     }
 
+    static String renderProjectPurpose(Inspection inspection, Path root) throws IOException {
+        DocumentationDescription description = root == null ? null : readmeIntroduction(root);
+        if (description == null) description = projectDocumentationDescription(inspection);
+        return purposeText(description);
+    }
+
     static String renderProjectPurpose(Inspection inspection) {
-        DocumentationDescription description = projectDocumentationDescription(inspection);
+        return purposeText(projectDocumentationDescription(inspection));
+    }
+
+    private static String purposeText(DocumentationDescription description) {
         if (description == null) return null;
         return "Судя по документации, " + description.text()
             + " (README.md:" + description.lineNumber() + ").\n"
@@ -456,6 +482,39 @@ final class ProjectInspection {
     }
 
     private record DocumentationDescription(String text, int lineNumber) {}
+
+    private static String overviewFromIntroduction(Inspection inspection, DocumentationDescription intro) {
+        StringBuilder result = new StringBuilder("По README, ")
+            .append(intro.text()).append(" (README.md:").append(intro.lineNumber()).append(").");
+        String summary = inspection.structuralSummary();
+        if (!summary.isBlank()) result.append("\n\nСтруктурный обзор:\n").append(summary);
+        result.append("\n\nЭто обзор назначения и состава проекта по документации и структуре; "
+            + "он не подтверждает поведение каждого компонента.");
+        return result.toString();
+    }
+
+    /** Первая строка-абзац README, не заголовок, не список и не пример кода. */
+    private static DocumentationDescription readmeIntroduction(Path root) throws IOException {
+        Path readme = root.resolve("README.md");
+        if (!Files.isRegularFile(readme)) return null;
+        List<String> lines = Files.readAllLines(readme);
+        boolean code = false;
+        int limit = Math.min(lines.size(), 80);
+        for (int i = 0; i < limit; i++) {
+            String stripped = lines.get(i).strip();
+            if (stripped.startsWith("```")) {
+                code = !code;
+                continue;
+            }
+            if (code || stripped.isEmpty() || stripped.startsWith("#")) continue;
+            if (stripped.startsWith("-") || stripped.startsWith("*") || stripped.startsWith("|") || stripped.startsWith(">")) {
+                continue;
+            }
+            String text = stripped.replace("**", "").replace("`", "");
+            return new DocumentationDescription(text, i + 1);
+        }
+        return null;
+    }
 
     private static DocumentationDescription projectDocumentationDescription(Inspection inspection) {
         for (EvidenceFile file : inspection.evidenceFiles()) {
@@ -557,6 +616,43 @@ final class ProjectInspection {
             + ".\nЭто найдено по объявлению в исходнике. Проект не запускался, поведение main не разбиралось.";
     }
 
+    /** Текст {@code main} точки входа с номерами строк. Модель этот фрагмент не пересказывает. */
+    static String renderEntryMethod(Path root) throws IOException {
+        if (root == null) return "Каталог проекта не передан, метод main не прочитан.";
+        String entry = entryPoint(ProjectOverview.codeMap(root, 2_000));
+        if (entry == null) {
+            return "В исходниках основного кода (тесты не смотрелись) нет объявления static void main.";
+        }
+        Matcher location = Pattern.compile("\\(([^()]+):(\\d+)\\)").matcher(entry);
+        if (!location.find()) return entry + "\nТело метода по этой строке не прочитано.";
+        Path file = root.resolve(location.group(1));
+        if (!Files.isRegularFile(file)) return entry + "\nФайл точки входа не найден.";
+        List<String> lines = Files.readAllLines(file);
+        int start = Integer.parseInt(location.group(2)) - 1;
+        if (start < 0 || start >= lines.size()) return entry + "\nНомер строки точки входа вне файла.";
+        StringBuilder body = new StringBuilder();
+        int depth = 0;
+        boolean opened = false;
+        int shown = 0;
+        for (int i = start; i < lines.size() && shown < 40; i++) {
+            String line = lines.get(i);
+            body.append(String.format(Locale.ROOT, "%4d| %s%n", i + 1, line));
+            shown++;
+            for (int c = 0; c < line.length(); c++) {
+                char symbol = line.charAt(c);
+                if (symbol == '{') {
+                    depth++;
+                    opened = true;
+                } else if (symbol == '}') {
+                    depth--;
+                }
+            }
+            if (opened && depth <= 0) break;
+        }
+        return "Точка входа, метод main. " + entry + ".\nТекст метода, как в файле:\n" + body
+            + "Это чтение этих строк. Проект не запускался, модель их не пересказывала.";
+    }
+
     private static final List<String> ROLE_WORDS = List.of(
         "Repository", "Service", "Controller", "Factory", "Builder", "Singleton",
         "Strategy", "Adapter", "Observer", "Decorator", "Facade");
@@ -580,6 +676,8 @@ final class ProjectInspection {
                 result.append(line).append('\n');
             }
         }
+        String kinds = typeKinds(map);
+        if (!kinds.isEmpty()) result.append(kinds).append('\n');
         List<String> roles = roleNames(map);
         if (roles.isEmpty()) {
             result.append("В именах классов нет слов Repository, Service, Controller, Factory, Builder, Singleton, "
@@ -608,6 +706,20 @@ final class ProjectInspection {
             if (line.startsWith("- Точка входа:")) return line.substring(2).trim();
         }
         return null;
+    }
+
+    private static String typeKinds(String codeMap) {
+        int records = 0;
+        int interfaces = 0;
+        int enums = 0;
+        for (String line : codeMap.split("\n", -1)) {
+            if (line.contains("[record]")) records++;
+            if (line.contains("[интерфейс]")) interfaces++;
+            if (line.contains("[enum]")) enums++;
+        }
+        if (records == 0 && interfaces == 0 && enums == 0) return "";
+        return "Среди объявлений: record — " + records + ", интерфейсов — " + interfaces + ", enum — " + enums
+            + ". Это виды объявлений, не вывод о поведении.";
     }
 
     private static List<String> roleNames(String codeMap) {
